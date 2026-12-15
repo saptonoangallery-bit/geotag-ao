@@ -76,14 +76,18 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
 <div class="uji">MODE UJI COBA — data tidak masuk laporan resmi</div>
 <div class="jalan" id="pitaJalan"><span style="flex:1" id="pitaTeks"></span><button class="orange small" onclick="gulirKe('cardJalan')">Lihat</button></div>
 <header><div><b>Geotag Kunjungan AO</b><small id="hdrAO">PT BPR Surya Artha Utama (Perseroda)</small></div><div class="support">Supported by<br>saptono.an@gmail.com</div></header>
+<div id="pitaBrowser" style="display:none;background:#fdecec;color:#7a1414;padding:10px 14px;font-size:14px">⚠ <b>Buka aplikasi ini lewat CHROME</b> (Android) atau <b>SAFARI</b> (iPhone). Browser ini bisa membuat data tidak terkirim. Salin link, buka di Chrome/Safari.<br><button class="ghost small" style="margin-top:6px" onclick="pakaiBrowserIni()">Tetap pakai browser ini (tercatat)</button></div>
+<div id="gpsInd" style="font-size:13px;padding:7px 14px;background:#f2f4f3;color:#333">📍 Mencari lokasi…</div>
+<div id="pitaVersi" style="display:none;align-items:center;justify-content:space-between;gap:10px;background:#fff4d6;color:#6b4e00;padding:10px 14px;font-size:14px"><span>⟳ Ada versi baru aplikasi</span><button class="small" style="background:#b58100;color:#fff;border:0;border-radius:8px" onclick="perbarui()">PERBARUI</button></div>
 </div>
 <main>
 
 <div class="card" id="setup">
   <h3>Pengaturan awal</h3>
   <div class="muted">Diisi sekali saja. Nama ini tercetak di setiap foto.</div>
-  <label>Nama lengkap AO</label>
-  <input id="sNama" placeholder="contoh: Budi Santoso" autocomplete="name">
+  <label>Nama AO</label>
+  <select id="sPilih" onchange="$('boxLain').style.display=this.value==='_lain'?'':'none'"><option value="">— pilih nama Anda —</option></select>
+  <div id="boxLain" style="display:none"><label>Nama lengkap (bukan AO)</label><input id="sNama" placeholder="contoh: Budi Santoso" autocomplete="off"></div>
   <label>Kantor / cabang</label>
   <input id="sKantor" placeholder="contoh: Kantor Pusat">
   <div style="height:12px"></div>
@@ -133,6 +137,7 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
   <div class="muted" style="margin-top:8px">Keterangan hasil diisi saat <b>CLOSING</b>.</div>
   <div class="row" style="align-items:center;margin-top:8px;background:#f3f6f4;border-radius:8px;padding:6px 10px"><div style="flex:1;font-size:13px">🛵 Kendaraan: <b id="kendMini">-</b></div><button class="ghost small" style="padding:4px 10px" onclick="bukaKend()">Ganti</button></div>
   <input type="file" id="cam" accept="image/*" capture="environment" style="display:none">
+  <div id="pagiInfo" class="muted" style="display:none;font-size:12px;margin:0 0 6px"></div>
   <button class="primary" id="btnFoto" onclick="mulaiFoto()">📷 OPEN — MULAI KUNJUNGAN</button>
   <div class="status" id="st"></div>
 </div>
@@ -165,6 +170,11 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
     <li>Sebelum pergi: <b>📷 CLOSING</b>. Lupa ACTION / CLOSING tetap dihitung, tapi diberi catatan.</li>
     <li>Laporan <b>terkirim otomatis</b> setiap menekan OK. Bila ada yang gagal terkirim (tidak ada sinyal), sore hari muncul tombol <b>kirim via WA</b>.</li>
   </ol>
+  <div id="diagKirim" class="muted" style="font-size:12px;margin:8px 0;padding:8px;border:1px dashed #ccc;border-radius:8px"></div>
+  <button class="ghost small" style="width:100%;margin:0 0 4px" onclick="sinkron()">⇪ Kirim sekarang</button>
+  <button class="ghost small" style="width:100%;margin:0 0 4px" onclick="tarikServer(true)">⬇ Ambil kunjungan hari ini dari server <span class="muted">(ganti HP)</span></button>
+  <button class="ghost small" style="width:100%;margin:8px 0" onclick="perbarui()">⟳ Muat ulang / perbarui aplikasi</button>
+  <div class="muted" style="font-size:12px">Versi aplikasi: <span id="lblVersi"></span></div>
   <div class="muted">Data tersimpan di HP ini. Jangan hapus data browser Chrome sebelum laporan terkirim.</div>
   <div style="height:8px"></div>
   <div class="row">
@@ -177,6 +187,15 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
 </div>
 </main>
 
+<div class="modal" id="mPagi"><div class="box">
+  <h3>🏢 Kegiatan sebelum berangkat</h3>
+  <div class="muted">Wajib diisi sekali setiap hari, sebelum OPEN pertama. Boleh pilih lebih dari satu.</div>
+  <div id="pagiList"></div>
+  <div style="height:10px"></div>
+  <button class="primary" onclick="simpanPagi()">Simpan & lanjut</button>
+  <button class="ghost" style="width:100%;margin-top:6px" onclick="$('mPagi').classList.remove('on');MODE=null">Batal</button>
+  <div class="status" id="stP"></div>
+</div></div>
 <div class="modal" id="mKend"><div class="box">
   <h3>🛵 Kendaraan hari ini</h3>
   <div class="muted">Diisi sekali sehari sebelum kunjungan pertama. Boleh diubah bila berganti kendaraan.</div>
@@ -241,12 +260,16 @@ function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt
 
 const UJI=true;const KP='ao_profil_uji';
 function profil(){try{return JSON.parse(localStorage.getItem(KP))||JSON.parse(localStorage.getItem('ao_profil'))}catch(e){return null}}
-function simpanSetup(){const n=$('sNama').value.trim();if(n.length<3){alertBox('Isi nama lengkap AO');return}
-  localStorage.setItem(KP,JSON.stringify({nama:n,kantor:$('sKantor').value.trim()}));tampil()}
-function ubahSetup(){const p=profil()||{};$('sNama').value=p.nama||'';$('sKantor').value=p.kantor||'';$('setup').style.display='block';$('app').style.display='none'}
+function isiPilihNama(){const s=$('sPilih');if(s.options.length>1)return;AO_URUT.forEach(([n,c])=>{const o=document.createElement('option');o.value=n;o.textContent=c+' — '+n;s.appendChild(o)});
+  const o=document.createElement('option');o.value='_lain';o.textContent='Lainnya (bukan AO) — ketik nama';s.appendChild(o)}
+function simpanSetup(){const pil=$('sPilih').value;const n=pil==='_lain'?$('sNama').value.trim():pil;
+  if(!pil){alertBox('Pilih nama Anda dari daftar');return}if(n.length<3){alertBox('Isi nama lengkap');return}
+  localStorage.setItem(KP,JSON.stringify({nama:n,kantor:$('sKantor').value.trim()}));tampil();TARIK_TERAKHIR=0;setTimeout(()=>tarikServer(true),300)}
+function ubahSetup(){const p=profil()||{};isiPilihNama();const r=namaResmi(p.nama);$('sPilih').value=r||(p.nama?'_lain':'');$('boxLain').style.display=r||!p.nama?'none':'';$('sNama').value=r?'':(p.nama||'');$('sKantor').value=p.kantor||'';$('setup').style.display='block';$('app').style.display='none'}
 function alertBox(m){setStatus($('st0'),'err',m)}
-function tampil(){const p=profil();if(!p){$('setup').style.display='block';$('app').style.display='none';return}
-  $('setup').style.display='none';$('app').style.display='block';$('hdrAO').textContent='AO: '+p.nama+(p.kantor?' • '+p.kantor:'');render().then(ingatkan)}
+function tampil(){const p=profil();if(!p){isiPilihNama();$('setup').style.display='block';$('app').style.display='none';return}
+  {const r=namaResmi(p.nama);if(r&&r!==p.nama){p.namaLama=p.nama;p.nama=r;localStorage.setItem(KP,JSON.stringify(p))}}
+  $('setup').style.display='none';$('app').style.display='block';$('hdrAO').textContent='AO: '+p.nama+(p.kantor?' • '+p.kantor:'');tampilPagi();render().then(ingatkan)}
 
 $('fKet').addEventListener('input',e=>$('cnt').textContent=e.target.value.length);
 $('tgl').value=tglLokal(new Date());
@@ -254,15 +277,71 @@ $('tgl').addEventListener('change',render);
 
 /* GPS warm-up supaya cepat dapat titik */
 let lastPos=null;
-if('geolocation' in navigator){navigator.geolocation.watchPosition(p=>lastPos=p,()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:60000})}
+/* browser yang dipakai (hanya untuk peringatan) & kode model HP */
+function jenisBrowser(){const u=navigator.userAgent||'';
+  if(/iPhone|iPad|iPod/.test(u))return /FBAN|FBAV|Instagram|Line\/|WhatsApp|GSA\//.test(u)?'lain':'ok';
+  if(/Android/.test(u)){if(/; wv\)|FBAN|FBAV|Instagram|Line\/|WhatsApp|SamsungBrowser|MiuiBrowser|XiaoMi|HeyTap|OPR\/|Opera|EdgA|UCBrowser|VivoBrowser|HuaweiBrowser|YaBrowser|Firefox|DuckDuckGo/.test(u))return 'lain';return /Chrome\/\d+/.test(u)?'ok':'lain'}
+  return 'ok'}
+const BROWSER_LAIN=jenisBrowser()==='lain';
+function izinBrowser(){return localStorage.getItem('ao_izin_browser')==='1'}
+function pakaiBrowserIni(){if(!confirm('Tetap memakai browser ini?\n\nBrowser selain Chrome/Safari bisa membuat data TIDAK TERKIRIM atau hilang. Pilihan ini tercatat di laporan.'))return;localStorage.setItem('ao_izin_browser','1');$('pitaBrowser').style.display='none'}
+let HPMODEL='';(async()=>{try{const u=navigator.userAgent||'';
+  if(/iPhone/.test(u))HPMODEL='iPhone';else if(/iPad/.test(u))HPMODEL='iPad';
+  else if(navigator.userAgentData&&navigator.userAgentData.getHighEntropyValues){const h=await navigator.userAgentData.getHighEntropyValues(['model']);HPMODEL=(h.model||'').trim()}
+  if(!HPMODEL){const m=u.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/);if(m&&m[1]&&m[1]!=='K')HPMODEL=m[1].trim()}
+  if(!HPMODEL)HPMODEL=/Android/.test(u)?'Android':(/Mobi/.test(u)?'HP':'PC')}catch(e){HPMODEL=HPMODEL||'?'}})();
+let GPS_TOLAK=false,WATCH=null;
+function mulaiWatch(){if(!('geolocation' in navigator))return;try{if(WATCH!=null)navigator.geolocation.clearWatch(WATCH)}catch(e){}
+  WATCH=navigator.geolocation.watchPosition(p=>{lastPos=p;GPS_TOLAK=false},e=>{if(e&&e.code===1)GPS_TOLAK=true},{enableHighAccuracy:true,maximumAge:0,timeout:60000})}
+mulaiWatch();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mulaiWatch()});
+/* indikator lokasi di atas layar */
+function tampilGPS(){const e=$('gpsInd');if(!e)return;
+  if(!('geolocation' in navigator)){e.textContent='📍 HP tidak mendukung lokasi';return}
+  const umur=lastPos?Date.now()-lastPos.timestamp:Infinity,a=lastPos?Math.round(lastPos.coords.accuracy):0;let w,t;
+  if(GPS_TOLAK){w='#fdecec';t='📍 Izin lokasi DITOLAK — izinkan lokasi untuk situs ini di Chrome'}
+  else if(umur<45000&&a<=50){w='#e7f3ee';t='📍 Lokasi siap ±'+a+' m — silakan foto'}
+  else if(umur<45000&&a<=150){w='#fff4d6';t='📍 Lokasi kurang akurat ±'+a+' m — tunggu sebentar / ke tempat terbuka'}
+  else{w='#f2f4f3';t='📍 Mencari lokasi… tunggu sebentar, atau ke tempat terbuka'}
+  e.style.background=w;e.textContent=t}
+setInterval(tampilGPS,2000);
+if(BROWSER_LAIN&&!izinBrowser())$('pitaBrowser').style.display='';
 
 const JML_KEG=['Funding Sekolah','Funding Pasar','Marketing','Sosialisasi'];
-const DAFTAR_AO=["Wahyudi","Dodik Bagus Mantra","Boris Andrianto","Muhammad Aditya Septian","Nur Komarudin","Yudha Aditya Mahardhika","Andri Priyono","Muhammad Fatih","M. Arifuddin","Firdaus Ramadhan","Arif Budi Setiyawan","Pandu Eka Nugroho","Widi Hidayat","Rizqi Maghrabi","Achmad Aqsal Refansyah Finarno","Mohamad Rokhim","Mohammad Najikh","Ainul Yakin","Ryan Fitrah Hanugrah","Suprayitno"];
-DAFTAR_AO.slice().sort().forEach(n=>{const o=document.createElement('option');o.textContent=n;$('kBareng').appendChild(o)});
+/* daftar AO resmi: [nama lengkap, call name] — 14 Des 2026 */
+const AO=[["Achmad Aqsal Refansyah Finarno","Refan"],["Ainul Yakin","Ainul"],["Andri Priyono","Andri"],["Arif Budi Setiyawan","Arif"],["Boris Andrianto","Boris"],
+ ["Dodik Bagus Mantra","Dodik"],["Firdaus Ramadhan","Rama"],["M. Arifuddin","Arfud"],["Mohamad Rokhim","Rokhim"],["M. Najikh","Najikh"],["Muhammad Aditya Septian","Adit"],
+ ["Muhammad Fatih","Fatih"],["Nur Komarudin","Komar"],["Pandu Eka Nugroho","Pandu"],["Rizqi Maghrabi","Rizqi"],["Ryan Fitrah Hanugrah","Ryan"],["Suprayitno","Suprayitno"],
+ ["Wahyudi","Wahyudi"],["Widi Hidayat","Widi"],["Yudha Aditya Mahardhika","Yudha"]];
+const DAFTAR_AO=AO.map(x=>x[0]);
+const ALIAS_AO={ARIF_BUDI_SETIAWAN:'Arif Budi Setiyawan',MOHAMMAD_NAJIKH:'M. Najikh',MOHAMAD_NAJIKH:'M. Najikh',MUHAMMAD_NAJIKH:'M. Najikh',BPK_BAMBANG_PRAYITNO:'M. Najikh',ACHMAD_AQSAL_REFANSYAH:'Achmad Aqsal Refansyah Finarno',FIRDAUS:'Firdaus Ramadhan',KOMARUDIN:'Nur Komarudin'};
+function kunciNama(n){return String(n||'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'')}
+function namaResmi(n){const k=kunciNama(n);if(!k)return null;const a=AO.find(x=>kunciNama(x[0])===k||kunciNama(x[1])===k);return a?a[0]:(ALIAS_AO[k]||null)}
+const AO_URUT=AO.slice().sort((a,b)=>a[1].localeCompare(b[1]));
+AO_URUT.forEach(([n,c])=>{const o=document.createElement('option');o.value=n;o.textContent=c+' — '+n;$('kBareng').appendChild(o)});
 let MODE=null,JALAN=null;
+const PAGI=[['langsung','Langsung ke lapangan (tidak ada kegiatan di kantor)',''],['tagih','Koordinasi tim penagihan',''],
+ ['rapatkredit','Rapat pengajuan kredit','Nama calon debitur'],['analisa','Analisa kredit & kelengkapan','Nama calon debitur'],
+ ['berkas','Menyelesaikan kekurangan berkas','Nama debitur / nasabah'],['layani','Melayani nasabah di kantor','Nama nasabah'],
+ ['rapatmkt','Rapat koordinasi seluruh marketing',''],['rapatrem','Rapat koordinasi seluruh remedial',''],
+ ['latih','Pelatihan / sosialisasi instruksi Direksi',''],['khusus','Tugas khusus dari Direksi','Keterangan tugas'],['lain','Lainnya','Keterangan']];
+const KPAGI=UJI?'ao_pagi_uji_':'ao_pagi_';
+function pagiHari(t){try{return JSON.parse(localStorage.getItem(KPAGI+t))||null}catch(e){return null}}
+function teksPagi(p){return p&&p.isi?p.isi.map(x=>x.label+(x.ket?' ('+x.ket+')':'')).join('; '):''}
+function bukaPagi(){$('pagiList').innerHTML=PAGI.map(([k,l,w])=>`<label class="opsi"><input type="checkbox" name="pg" value="${k}" onchange="aturPagi(this)">${l}</label>`+(w?`<div id="pgk_${k}" style="display:none;margin:0 0 6px 26px"><input id="pgi_${k}" maxlength="60" placeholder="${w} (wajib)"></div>`:'')).join('');
+  $('stP').className='status';$('mPagi').classList.add('on')}
+function aturPagi(el){if(el.checked&&el.value==='langsung')document.querySelectorAll('input[name=pg]').forEach(x=>{if(x!==el)x.checked=false});
+  if(el.checked&&el.value!=='langsung'){const l=document.querySelector('input[name=pg][value=langsung]');if(l)l.checked=false}
+  PAGI.forEach(([k,,w])=>{if(w){const c=document.querySelector('input[name=pg][value='+k+']');$('pgk_'+k).style.display=c&&c.checked?'':'none'}})}
+function simpanPagi(){const pil=[...document.querySelectorAll('input[name=pg]:checked')].map(x=>x.value);
+  if(!pil.length){setStatus($('stP'),'err','Pilih minimal satu kegiatan.');return}
+  const isi=[];for(const k of pil){const [,l,w]=PAGI.find(x=>x[0]===k);const ket=w?$('pgi_'+k).value.trim():'';
+    if(w&&ket.length<3){setStatus($('stP'),'err','Isi '+w.toLowerCase()+' untuk "'+l+'".');$('pgi_'+k).focus();return}isi.push({k,label:l,ket})}
+  const t=tglLokal(new Date());localStorage.setItem(KPAGI+t,JSON.stringify({waktu:new Date().toISOString(),isi}));
+  $('mPagi').classList.remove('on');tampilPagi();if(MODE&&MODE.lanjutPagi){MODE=null;mulaiFoto()}}
+function tampilPagi(){const e=$('pagiInfo');if(!e)return;const p=pagiHari(tglLokal(new Date()));e.style.display=p?'':'none';if(p)e.textContent='🏢 Sebelum berangkat: '+teksPagi(p)}
 function kendHari(t){try{return JSON.parse(localStorage.getItem('ao_kend_uji_'+t))||[]}catch(e){return []}}
 /* ---------- kirim otomatis ke server (setiap OK) ---------- */
-const SERVER='https://script.google.com/macros/s/AKfycbzMVDF5oii60SKZflp9q-WuPGnL-dBnMXYSpuRffNmYh-tUezCIZpd7RlYJh6ReIiU1/exec';
+const SERVER='https://geotag-ao.lap-geotag-ao.workers.dev/';
 const KQ=UJI?'ao_antre_uji':'ao_antre';
 const FINAL=['lengkap','tidak_ditemui','batal','tanpa_closing','tidak_ditutup'];
 function antre(){try{return JSON.parse(localStorage.getItem(KQ))||[]}catch(e){return []}}
@@ -274,20 +353,33 @@ async function antrekan(v,jenis){if(!v)return;jenis=jenis||'kunjungan';const ver
   else{a.push({id:v.id,jenis,ver,tgl:v.tanggal});v._q=ver;v.terkirim=false;try{await dbPut(v)}catch(e){}}
   simpanAntre(a);sinkron()}
 let SYNC=false;
+let DIAG={ok:null,pesan:'',jam:''};
+function catatDiag(ok,pesan){DIAG={ok,pesan:String(pesan||'').slice(0,120),jam:new Date().toTimeString().slice(0,5)};tampilDiag()}
+function ditolak(){try{return JSON.parse(localStorage.getItem(UJI?'ao_ditolak_uji':'ao_ditolak')||'[]')}catch(e){return []}}
+function tampilDiag(){try{const n=antre().length,t=ditolak().length;$('diagKirim').innerHTML='Antrean belum terkirim: <b>'+n+'</b>'+(t?' • <b style="color:#a32d2d">'+t+' ditolak server</b>':'')+(DIAG.jam?'<br>Terakhir dicoba '+DIAG.jam+': '+(DIAG.ok?'berhasil ✓':'<span style="color:#a32d2d">'+esc(DIAG.pesan)+'</span>'):'')}catch(e){}}
 async function sinkron(){
-  if(SYNC||!SERVER||(navigator.onLine===false))return;SYNC=true;
-  try{const p=profil();if(!p)return;
+  if(SYNC||!SERVER||(navigator.onLine===false)){tampilDiag();return}SYNC=true;let lancar=true;
+  try{const p=profil();if(!p){catatDiag(false,'nama AO belum diisi');return}
     for(const q of antre()){
       let v=q.jenis==='hapus'?q.data:await dbGet(q.id);
       const buang=()=>simpanAntre(antre().filter(x=>!(x.id===q.id&&x.ver===q.ver)));
       if(!v){buang();continue}
-      const isi={app:'geotag-ao-banksau',versi:2,uji:UJI,jenis:q.jenis,ao:p.nama,kantor:p.kantor||'',tanggal:v.tanggal,kendaraan:kendHari(v.tanggal),
+      const isi={app:'geotag-ao-banksau',versi:2,uji:UJI,jenis:q.jenis,ao:p.nama,kantor:p.kantor||'',tanggal:v.tanggal,kendaraan:kendHari(v.tanggal),pagi:pagiHari(v.tanggal),
         kunjungan:q.jenis==='hapus'?v:bersihV(v),kirimHP:new Date().toISOString()};
-      let j;try{const r=await fetch(SERVER,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(isi),redirect:'follow'});j=await r.json()}catch(e){break}
-      if(j&&j.ok){buang();if(q.jenis!=='hapus'){const w=await dbGet(q.id);if(w&&w._q===q.ver){w.srv=j.terima;if(FINAL.includes(w.status))w.terkirim=true;delete w._q;await dbPut(w)}}}
-      else if(j&&/tidak lengkap|bukan aplikasi|id kosong/.test(j.pesan||''))buang();
-      else break}
-  }catch(e){}finally{SYNC=false;cekWA()}}
+      let r,j=null,salah='';
+      try{r=await fetch(SERVER,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(isi),redirect:'follow'})}
+      catch(e){lancar=false;catatDiag(false,'tidak tersambung ke server');break}
+      try{j=await r.json()}catch(e){salah='jawaban server tidak terbaca (HTTP '+r.status+')'}
+      if(j&&j.ok){buang();catatDiag(true);if(q.jenis!=='hapus'){const w=await dbGet(q.id);if(w&&w._q===q.ver){w.srv=j.terima;if(FINAL.includes(w.status))w.terkirim=true;delete w._q;await dbPut(w)}}continue}
+      if(j&&/tidak lengkap|bukan aplikasi|id kosong/.test(j.pesan||'')){buang();continue}
+      salah=salah||(j&&j.pesan)||'ditolak server';catatDiag(false,salah+' — '+(v.nasabah||q.id));
+      /* jangan menahan antrean: catat gagal, lanjut ke kunjungan berikutnya; setelah 5x gagal disisihkan */
+      const a=antre(),i=a.findIndex(x=>x.id===q.id&&x.ver===q.ver);
+      if(i>=0){a[i].gagal=(a[i].gagal||0)+1;
+        if(a[i].gagal>=5){const d=ditolak().filter(x=>x.id!==q.id);d.push({id:q.id,nasabah:v.nasabah||'',tgl:q.tgl,pesan:salah,waktu:new Date().toISOString()});localStorage.setItem(UJI?'ao_ditolak_uji':'ao_ditolak',JSON.stringify(d.slice(-30)));a.splice(i,1)}
+        simpanAntre(a)}
+    }
+  }catch(e){lancar=false;catatDiag(false,'galat aplikasi: '+e.message)}finally{SYNC=false;cekWA();tampilDiag();if(lancar&&antre().some(x=>!(x.gagal>0)))setTimeout(sinkron,1500)}}
 async function cekWA(){try{const d=$('tgl').value;const sisa=antre().filter(q=>q.tgl===d);const jam=new Date().getHours();
   const lama=sisa.filter(q=>Date.now()-q.ver>30*6e4);const tampil=lama.length&&(d<tglLokal(new Date())||jam>=17);
   $('btnKirim').style.display=tampil?'':'none';$('btnKirim').textContent='⚠ '+lama.length+' kunjungan belum terkirim — kirim via WA'}catch(e){}}
@@ -323,6 +415,8 @@ async function mulaiFoto(){
   if(!$('fNasabah').value.trim()){setStatus(st,'err','Isi nama nasabah / lokasi dulu.');return}
   if(!$('fKegiatan').value){setStatus(st,'err','Pilih jenis kegiatan dulu.');return}
   if(!('geolocation' in navigator)){setStatus(st,'err','HP ini tidak mendukung GPS di browser.');return}
+  if(BROWSER_LAIN&&!izinBrowser()){setStatus(st,'err','Buka aplikasi ini lewat <b>Chrome</b> (Android) atau <b>Safari</b> (iPhone). Lihat pita merah di atas.');return}
+  if(!pagiHari(tglLokal(new Date()))){MODE={lanjutPagi:true};bukaPagi();return}
   if(!kendHari(tglLokal(new Date())).length){MODE={lanjut:true};bukaKend();setStatus($('stK'),'info','Isi kendaraan hari ini dulu, lalu lanjut foto OPEN.');return}
   if(JALAN&&!confirm('Kunjungan "'+JALAN.nasabah+'" belum CLOSING.\n\nKalau lanjut, kunjungan itu ditutup otomatis sebagai "Tanpa Closing" dan TIDAK BISA dibuka lagi.\n\nLanjut buka kunjungan baru?'))return;
   MODE={tahap:'open'};$('cam').value='';$('cam').click();
@@ -346,10 +440,14 @@ async function batalKunjungan(){if(!JALAN)return;const a=prompt('Alasan membatal
 function jarakM(a,b,c,d){const R=6371000,r=x=>x*Math.PI/180;const x=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 const fDur=m=>{m=Math.round(m);return m<60?m+' mnt':Math.floor(m/60)+'j '+pad(m%60)+'m'};
 
-function ambilGPS(){return new Promise((res,rej)=>{
-  navigator.geolocation.getCurrentPosition(res,err=>{
-    if(lastPos&&Date.now()-lastPos.timestamp<60000)res(lastPos);else rej(err)},
-    {enableHighAccuracy:true,timeout:20000,maximumAge:15000})})}
+function posisiSatu(opt){return new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,opt))}
+async function ambilGPS(){
+  try{return await posisiSatu({enableHighAccuracy:true,timeout:20000,maximumAge:15000})}
+  catch(err){
+    if(err&&err.code===1)throw err;
+    if(lastPos&&Date.now()-lastPos.timestamp<180000)return lastPos;          /* lokasi terakhir, maks 3 menit */
+    try{const p=await posisiSatu({enableHighAccuracy:false,timeout:12000,maximumAge:120000});return {coords:p.coords,timestamp:p.timestamp,kasar:true}}
+    catch(e2){throw err}}}
 
 async function cariAlamat(lat,lon){
   const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),8000);
@@ -397,16 +495,24 @@ function kecilkan(canvas,w,q){const s=Math.min(1,w/canvas.width);const c=documen
   c.width=Math.round(canvas.width*s);c.height=Math.round(canvas.height*s);c.getContext('2d').drawImage(canvas,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',q)}
 
+let FOTO_TUNDA=null;
 $('cam').addEventListener('change',async e=>{
-  const file=e.target.files[0];if(!file||!MODE||!MODE.tahap)return;
-  const m=MODE;const st=m.tahap==='open'?$('st'):$('stJ');const btn=$('btnFoto');btn.disabled=true;
+  const file=e.target.files[0];if(!file||!MODE||!MODE.tahap)return;FOTO_TUNDA=null;
+  await prosesFoto(file,MODE,Date.now());e.target.value=''});
+async function ulangGPS(){const t=FOTO_TUNDA;if(!t)return;FOTO_TUNDA=null;await prosesFoto(t.file,t.m,t.t0)}
+async function prosesFoto(file,m,t0){
+  const st=m.tahap==='open'?$('st'):$('stJ');const btn=$('btnFoto');btn.disabled=true;
   try{
-    const umur=Date.now()-(file.lastModified||0);
+    const umur=t0-(file.lastModified||0);
     if(file.lastModified&&umur>10*60*1000){setStatus(st,'err','Foto ditolak: bukan foto baru dari kamera. Ambil foto langsung di lokasi.');return}
     setStatus(st,'info','Mengambil titik GPS…');
-    let pos;try{pos=await ambilGPS()}catch(err){setStatus(st,'err','GPS gagal: '+(err.code===1?'izin lokasi ditolak. Izinkan lokasi untuk situs ini di Chrome.':'sinyal GPS lemah, coba di tempat terbuka lalu ulangi.'));return}
-    const p=profil();const now=new Date();
+    let pos;try{pos=await ambilGPS()}catch(err){
+      if(err&&err.code===1){setStatus(st,'err','GPS gagal: izin lokasi ditolak. Izinkan lokasi untuk situs ini di Chrome, lalu tekan tombol di bawah.')}
+      else setStatus(st,'err','Lokasi belum didapat. <b>Foto TIDAK hilang</b> — nasabah tidak perlu difoto ulang.<br>Bergeser ke tempat terbuka / dekat pintu, tunggu indikator 📍 di atas, lalu tekan:');
+      FOTO_TUNDA={file,m,t0};st.insertAdjacentHTML('beforeend','<br><button class="orange" style="width:100%;margin-top:8px" onclick="ulangGPS()">🔄 Cari lokasi lagi (pakai foto tadi)</button>');return}
+    const p=profil();const now=new Date(t0);
     const f={waktu:now.toISOString(),jam:jamLokal(now),lat:pos.coords.latitude,lon:pos.coords.longitude,akurasi:pos.coords.accuracy,gpsWaktu:new Date(pos.timestamp).toISOString(),alamat:''};
+    if(pos.kasar)f.gpsKasar=true;f.hp=HPMODEL||'?';if(BROWSER_LAIN)f.browserLain=true;
     let v;
     if(m.tahap==='open'){
       v={id:now.getTime()+'-'+Math.random().toString(36).slice(2,7),ao:p.nama,kantor:p.kantor||'',tanggal:tglLokal(now),
@@ -427,7 +533,7 @@ $('cam').addEventListener('change',async e=>{
     $('tgl').value=v.tanggal;await render();
     const pesan={open:'OPEN tersimpan ✓ '+f.jam+'. Saat melayani: foto ACTION. Sebelum pergi: foto CLOSING.',action:'ACTION tersimpan ✓ '+f.jam+'. Jangan lupa CLOSING sebelum pergi.',
       closing:'Kunjungan selesai ✓ CLOSING '+f.jam+' • durasi '+fDur((now-new Date(v.waktu))/6e4)+(v.jarakClosing>200?'<br><b>Catatan:</b> CLOSING berjarak '+v.jarakClosing+' m dari OPEN.':'')}[m.tahap];
-    setStatus(m.tahap==='closing'?$('st'):st,'ok',pesan+(f.alamat?'<br>'+esc(f.alamat):''));
+    setStatus(m.tahap==='closing'?$('st'):st,'ok',pesan+(f.alamat?'<br>'+esc(f.alamat):'')+(f.gpsKasar?'<br><span class="muted">● Lokasi perkiraan ±'+Math.round(f.akurasi)+' m (GPS satelit tidak terkunci)</span>':''));
     if(m.tahap==='closing')$('stJ').className='status';
   }catch(err){
     const msg=String(err&&(err.name+' '+err.message)||err);
@@ -436,7 +542,7 @@ $('cam').addEventListener('change',async e=>{
     else setStatus(st,'err','Gagal: '+esc(err.message||err)+'<br>Tarik layar ke bawah (refresh) lalu coba lagi.');
   }
   finally{btn.disabled=false;MODE=null}
-});
+}
 
 async function simpanFoto(id){
   const v=await dbGet(id);
@@ -484,14 +590,14 @@ async function render(){cekWA();
 let hapusMode=false;
 async function modeHapus(on){
   const rows=await dbByDate($('tgl').value);
-  if(on&&!rows.some(v=>v.terkirim)){setStatus($('st2'),'info','Belum ada kunjungan yang sudah terkirim di tanggal ini. Kirim laporan dulu.');return}
+  if(on&&!rows.some(v=>v.terkirim)){setStatus($('st2'),'info','Belum ada kunjungan yang sudah terkirim di tanggal ini. Pastikan HP tersambung internet, lalu coba lagi nanti.');return}
   hapusMode=on;render();
 }
 function hitungSel(){const n=document.querySelectorAll('.chk:checked').length;const b=$('btnHapusSel');if(b){b.textContent='🗑 Hapus '+n+' terpilih';b.disabled=!n}}
 function pilihSemua(){document.querySelectorAll('input.chk').forEach(c=>c.checked=true);hitungSel()}
 async function hapusTerpilih(){
   const ids=[...document.querySelectorAll('.chk:checked')].map(c=>c.dataset.id);if(!ids.length)return;
-  if(!confirm('Hapus '+ids.length+' kunjungan dari HP ini?\n\nData tetap aman di laporan WA & rekap SKAI.'))return;
+  if(!confirm('Hapus '+ids.length+' kunjungan dari HP ini?\n\nData yang sudah terkirim tetap aman.'))return;
   for(const id of ids){const v=await dbGet(id);if(v&&v.terkirim)await dbDel(id)}
   hapusMode=false;await render();setStatus($('st2'),'ok',ids.length+' kunjungan dihapus dari HP ✓');
 }
@@ -537,7 +643,7 @@ async function bagikan(){
 async function resetApp(){
   const st=$('st3');const all=await dbAll();const ids=new Set(antre().map(q=>q.id));const belum=all.filter(v=>!v.terkirim||ids.has(v.id));
   if(belum.length){const tgl=[...new Set(belum.map(v=>fmtTgl(v.tanggal)))].join(', ');
-    setStatus(st,'err','Reset ditolak: masih ada <b>'+belum.length+' kunjungan belum terkirim</b> (tgl '+tgl+'). Kirim laporan dulu.');return}
+    setStatus(st,'err','Reset ditolak: masih ada <b>'+belum.length+' kunjungan belum terkirim</b> (tgl '+tgl+'). Sambungkan internet dan tunggu sampai terkirim.');return}
   if(!confirm('Hapus SEMUA data kunjungan dan nama AO di HP ini?\n\nSemua laporan sudah terkirim. Foto di folder Download tidak ikut terhapus.'))return;
   await dbClear();
   localStorage.removeItem(KP);Object.keys(localStorage).filter(k=>k.startsWith('ao_kend_uji_')).forEach(k=>localStorage.removeItem(k));location.reload();
@@ -548,7 +654,49 @@ async function bersihFotoLama(){
     for(const v of all){if(v.terkirim&&v.tanggal<batas&&(v.fotoBesar||(v.action&&v.action.fotoBesar)||(v.closing&&v.closing.fotoBesar))){delete v.fotoBesar;if(v.action)delete v.action.fotoBesar;if(v.closing)delete v.closing.fotoBesar;await dbPut(v)}}}catch(e){}
   try{const hari=tglLokal(new Date());const all=await dbAll();for(const v of all){if(v.status==='buka'&&v.tanggal<hari){v.status='tidak_ditutup';await dbPut(v);await antrekan(v)}}}catch(e){}
 }
-openDB().then(async()=>{await bersihFotoLama();await tampil();cekWA();sinkron()}).catch(e=>document.body.innerHTML='<p style="padding:20px">Browser tidak mendukung penyimpanan: '+e+'</p>');
+/* setiap aplikasi dibuka: kunjungan 7 hari terakhir yang belum pernah sampai server (mis. dibuat di versi lama) dimasukkan antrean */
+async function migrasiServer(){
+  try{const batas=tglLokal(new Date(Date.now()-7*864e5));const all=await dbAll();const q=antre();const ada=new Set(q.map(x=>x.id));let ver=Date.now(),n=0;
+    for(const v of all){if(!v.srv&&v.tanggal>=batas&&!ada.has(v.id)){q.push({id:v.id,jenis:'kunjungan',ver:ver,tgl:v.tanggal});v._q=ver++;v.terkirim=false;await dbPut(v);n++}}
+    if(n)simpanAntre(q)}catch(e){}}
+
+/* ---------- MULTI-HP: tarik kunjungan HARI INI milik AO ini dari server ---------- */
+let TARIK_TERAKHIR=0;
+async function tarikServer(tampilkan){
+  const p=profil(),st=$('st3');if(!p||!SERVER)return;
+  if(!tampilkan&&Date.now()-TARIK_TERAKHIR<120000)return;TARIK_TERAKHIR=Date.now();
+  if(tampilkan)setStatus(st,'info','Mengambil kunjungan hari ini dari server…');
+  try{const r=await fetch(SERVER+'?aksi=milikku&uji='+(UJI?1:0)+'&ao='+encodeURIComponent(p.nama),{cache:'no-store'});const j=await r.json();
+    if(!j||!j.ok)throw new Error((j&&j.pesan)||'gagal');
+    const ditunda=new Set(antre().map(x=>x.id));let baru=0,ubah=0,hapus=0,kend=null,kendT='';
+    for(const x of (j.rows||[])){const s=x.isi;if(!s||!s.kunjungan||!s.kunjungan.id)continue;const sv=s.kunjungan,id=sv.id,t2=x.terima2||'';
+      if(s.kendaraan&&s.kendaraan.length&&t2>=kendT){kend=s.kendaraan;kendT=t2}if(s.pagi&&s.pagi.isi&&!pagiHari(j.tgl)){localStorage.setItem(KPAGI+j.tgl,JSON.stringify(s.pagi));tampilPagi()}
+      if(ditunda.has(id))continue;                       /* ada perubahan di HP ini yang belum terkirim: HP ini yang dipakai */
+      const lok=await dbGet(id);
+      if(s.dihapus){if(lok){await dbDel(id);hapus++}continue}
+      if(lok&&(!lok.srv||lok.srv>=t2))continue;          /* HP ini sama / lebih baru */
+      const v={...sv,srv:t2,terkirim:FINAL.includes(sv.status)};delete v._q;if(lok&&lok.fotoBesar)v.fotoBesar=lok.fotoBesar;
+      await dbPut(v);lok?ubah++:baru++}
+    const kk=(UJI?'ao_kend_uji_':'ao_kend_')+j.tgl;
+    if(kend){const lokK=kendHari(j.tgl);if(kend.length>lokK.length)localStorage.setItem(kk,JSON.stringify(kend))}
+    if(baru||ubah||hapus){await render()}
+    if(tampilkan)setStatus(st,'ok',(baru||ubah||hapus)?'Dari server: '+baru+' kunjungan baru, '+ubah+' diperbarui'+(hapus?', '+hapus+' dihapus':'')+'.':'Kunjungan hari ini di HP ini sudah lengkap sesuai server ✓ ('+(j.rows||[]).length+' kunjungan)');
+  }catch(e){if(tampilkan)setStatus(st,'err','Gagal mengambil dari server: '+esc(e.message)+'. Cek internet lalu coba lagi.')}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tarikServer(false)});
+
+/* ---------- cek versi: saat dibuka & saat tanggal berganti ---------- */
+const VERSI='2026.12.18';let TGL_CEK=null;
+function perbarui(){location.replace(location.pathname+'?v='+Date.now()+location.hash)}
+async function cekVersi(paksa){const t=tglLokal(new Date());if(!paksa&&TGL_CEK===t)return;
+  try{const r=await fetch('versi.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();TGL_CEK=t;
+    if(!/^[\w.\-]{1,30}$/.test(v)||v===VERSI){$('pitaVersi').style.display='none';return}
+    const coba=v+'|'+t;const rows=await dbByDate(t).catch(()=>[1]);
+    if(!rows.length&&!JALAN&&localStorage.getItem('ao_versi_coba_uji')!==coba){localStorage.setItem('ao_versi_coba_uji',coba);perbarui();return}
+    $('pitaVersi').style.display='flex'}catch(e){}}
+try{$('lblVersi').textContent=VERSI}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cekVersi(false)});
+setInterval(()=>cekVersi(false),5*60*1000);
+openDB().then(async()=>{await bersihFotoLama();await migrasiServer();await tampil();cekWA();sinkron();cekVersi(true);setTimeout(()=>tarikServer(false),1500)}).catch(e=>document.body.innerHTML='<p style="padding:20px">Browser tidak mendukung penyimpanan: '+e+'</p>');
 </script>
 </body>
 </html>
