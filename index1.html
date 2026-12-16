@@ -189,8 +189,9 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
 
 <div class="modal" id="mPagi"><div class="box">
   <h3>🏢 Kegiatan sebelum berangkat</h3>
-  <div class="muted">Wajib diisi sekali setiap hari, sebelum OPEN pertama. Boleh pilih lebih dari satu.</div>
-  <div id="pagiList"></div>
+  <div class="muted">Wajib diisi sekali setiap hari, sebelum OPEN pertama.</div>
+  <div style="margin:8px 0 4px"><b>Kegiatan di kantor sebelum berangkat ke lapangan :</b></div>
+  <textarea id="pgTeks" rows="4" maxlength="300" style="width:100%;box-sizing:border-box;font:inherit;padding:8px" placeholder="contoh: Rapat pengajuan kredit a.n. Budi Santoso; koordinasi penagihan debitur Siti, Andi. Bila tidak ada, tulis: Langsung ke lapangan"></textarea>
   <div style="height:10px"></div>
   <button class="primary" onclick="simpanPagi()">Simpan & lanjut</button>
   <button class="ghost" style="width:100%;margin-top:6px" onclick="$('mPagi').classList.remove('on');MODE=null">Batal</button>
@@ -327,16 +328,10 @@ const PAGI=[['langsung','Langsung ke lapangan (tidak ada kegiatan di kantor)',''
 const KPAGI=UJI?'ao_pagi_uji_':'ao_pagi_';
 function pagiHari(t){try{return JSON.parse(localStorage.getItem(KPAGI+t))||null}catch(e){return null}}
 function teksPagi(p){return p&&p.isi?p.isi.map(x=>x.label+(x.ket?' ('+x.ket+')':'')).join('; '):''}
-function bukaPagi(){$('pagiList').innerHTML=PAGI.map(([k,l,w])=>`<label class="opsi"><input type="checkbox" name="pg" value="${k}" onchange="aturPagi(this)">${l}</label>`+(w?`<div id="pgk_${k}" style="display:none;margin:0 0 6px 26px"><input id="pgi_${k}" maxlength="60" placeholder="${w} (wajib)"></div>`:'')).join('');
-  $('stP').className='status';$('mPagi').classList.add('on')}
-function aturPagi(el){if(el.checked&&el.value==='langsung')document.querySelectorAll('input[name=pg]').forEach(x=>{if(x!==el)x.checked=false});
-  if(el.checked&&el.value!=='langsung'){const l=document.querySelector('input[name=pg][value=langsung]');if(l)l.checked=false}
-  PAGI.forEach(([k,,w])=>{if(w){const c=document.querySelector('input[name=pg][value='+k+']');$('pgk_'+k).style.display=c&&c.checked?'':'none'}})}
-function simpanPagi(){const pil=[...document.querySelectorAll('input[name=pg]:checked')].map(x=>x.value);
-  if(!pil.length){setStatus($('stP'),'err','Pilih minimal satu kegiatan.');return}
-  const isi=[];for(const k of pil){const [,l,w]=PAGI.find(x=>x[0]===k);const ket=w?$('pgi_'+k).value.trim():'';
-    if(w&&ket.length<3){setStatus($('stP'),'err','Isi '+w.toLowerCase()+' untuk "'+l+'".');$('pgi_'+k).focus();return}isi.push({k,label:l,ket})}
-  const t=tglLokal(new Date());localStorage.setItem(KPAGI+t,JSON.stringify({waktu:new Date().toISOString(),isi}));
+function bukaPagi(){const p=pagiHari(tglLokal(new Date()));$('pgTeks').value=p?teksPagi(p):'';$('stP').className='status';$('mPagi').classList.add('on');setTimeout(()=>$('pgTeks').focus(),100)}
+function simpanPagi(){const tx=$('pgTeks').value.replace(/\s+/g,' ').trim();
+  if(tx.length<10){setStatus($('stP'),'err','Tuliskan kegiatan di kantor sebelum berangkat (minimal 10 huruf). Bila tidak ada, tulis: Langsung ke lapangan');$('pgTeks').focus();return}
+  const t=tglLokal(new Date());localStorage.setItem(KPAGI+t,JSON.stringify({waktu:new Date().toISOString(),isi:[{k:'manual',label:tx,ket:''}]}));
   $('mPagi').classList.remove('on');tampilPagi();if(MODE&&MODE.lanjutPagi){MODE=null;mulaiFoto()}}
 function tampilPagi(){const e=$('pagiInfo');if(!e)return;const p=pagiHari(tglLokal(new Date()));e.style.display=p?'':'none';if(p)e.textContent='🏢 Sebelum berangkat: '+teksPagi(p)}
 function kendHari(t){try{return JSON.parse(localStorage.getItem('ao_kend_uji_'+t))||[]}catch(e){return []}}
