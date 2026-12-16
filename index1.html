@@ -579,7 +579,7 @@ async function render(){cekWA();
     <span class="muted">${v.alamat?esc(v.alamat):'<span class="pill warn">alamat belum terbaca</span>'} • ±${Math.round(v.akurasi)} m${v.jarakClosing>200?' • <b>Closing '+v.jarakClosing+' m dari Open</b>':''}</span>
     
     <div class="row" style="margin-top:6px"><button class="ghost small" style="padding:5px 10px" onclick="simpanFoto('${v.id}')">Simpan foto</button>
-    ${!hapusMode&&v.status!=='buka'&&Date.now()-new Date(v.waktu)<15*6e4?`<button class="ghost small" style="padding:5px 10px" onclick="hapus('${v.id}')">✕ hapus</button>`:''}</div></div></div>`}).join('');
+</div></div></div>`}).join('');
   hitungSel();
 }
 let hapusMode=false;
