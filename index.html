@@ -331,7 +331,7 @@ function bukaPagi(){const p=pagiHari(tglLokal(new Date()));$('pgTeks').value=p?t
 function simpanPagi(){const tx=$('pgTeks').value.replace(/\s+/g,' ').trim();
   if(tx.length<10){setStatus($('stP'),'err','Tuliskan kegiatan di kantor sebelum berangkat (minimal 10 huruf). Bila tidak ada, tulis: Langsung ke lapangan');$('pgTeks').focus();return}
   const t=tglLokal(new Date());localStorage.setItem(KPAGI+t,JSON.stringify({waktu:new Date().toISOString(),isi:[{k:'manual',label:tx,ket:''}]}));
-  $('mPagi').classList.remove('on');tampilPagi();if(MODE&&MODE.lanjutPagi){MODE=null;mulaiFoto()}}
+  $('mPagi').classList.remove('on');tampilPagi();setTimeout(kirimPagiLama,3000);if(MODE&&MODE.lanjutPagi){MODE=null;mulaiFoto()}}
 function tampilPagi(){const e=$('pagiInfo');if(!e)return;const p=pagiHari(tglLokal(new Date()));e.style.display=p?'':'none';if(p)e.textContent='🏢 Sebelum berangkat: '+teksPagi(p)}
 function kendHari(t){try{return JSON.parse(localStorage.getItem('ao_kend_'+t))||[]}catch(e){return []}}
 /* ---------- kirim otomatis ke server (setiap OK) ---------- */
@@ -654,6 +654,15 @@ async function migrasiServer(){
     for(const v of all){if(!v.srv&&v.tanggal>=batas&&!ada.has(v.id)){q.push({id:v.id,jenis:'kunjungan',ver:ver,tgl:v.tanggal});v._q=ver++;v.terkirim=false;await dbPut(v);n++}}
     if(n)simpanAntre(q)}catch(e){}}
 
+/* isian "Kegiatan sebelum berangkat" 7 hari terakhir dikirim ulang (server lama membuangnya) — sekali per isian */
+async function kirimPagiLama(){if(!SERVER||navigator.onLine===false)return;const p=profil();if(!p)return;
+  const KS=UJI?'ao_pagisync_uji_':'ao_pagisync_';
+  for(let i=0;i<=7;i++){const t=tglLokal(new Date(Date.now()-i*864e5)),pg=pagiHari(t);
+    if(!pg||!pg.isi||localStorage.getItem(KS+t)===String(pg.waktu))continue;
+    try{const r=await fetch(SERVER,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({app:'geotag-ao-banksau',versi:2,jenis:'pagi',uji:UJI,ao:p.nama,tanggal:t,pagi:pg}),redirect:'follow'});
+      const j=await r.json();if(j&&j.ok&&j.n>0)localStorage.setItem(KS+t,String(pg.waktu))}catch(e){return}}}
+
 /* ---------- MULTI-HP: tarik kunjungan HARI INI milik AO ini dari server ---------- */
 let TARIK_TERAKHIR=0;
 async function tarikServer(tampilkan){
@@ -679,7 +688,7 @@ async function tarikServer(tampilkan){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tarikServer(false)});
 
 /* ---------- cek versi: saat dibuka & saat tanggal berganti ---------- */
-const VERSI='2026.12.18';let TGL_CEK=null;
+const VERSI='2026.12.22';let TGL_CEK=null;
 function perbarui(){location.replace(location.pathname+'?v='+Date.now()+location.hash)}
 async function cekVersi(paksa){const t=tglLokal(new Date());if(!paksa&&TGL_CEK===t)return;
   try{const r=await fetch('versi.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();TGL_CEK=t;
@@ -690,7 +699,7 @@ async function cekVersi(paksa){const t=tglLokal(new Date());if(!paksa&&TGL_CEK==
 try{$('lblVersi').textContent=VERSI}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cekVersi(false)});
 setInterval(()=>cekVersi(false),5*60*1000);
-openDB().then(async()=>{await bersihFotoLama();await migrasiServer();await tampil();cekWA();sinkron();cekVersi(true);setTimeout(()=>tarikServer(false),1500)}).catch(e=>document.body.innerHTML='<p style="padding:20px">Browser tidak mendukung penyimpanan: '+e+'</p>');
+openDB().then(async()=>{await bersihFotoLama();await migrasiServer();await tampil();cekWA();sinkron();cekVersi(true);setTimeout(()=>tarikServer(false),1500);setTimeout(kirimPagiLama,6000)}).catch(e=>document.body.innerHTML='<p style="padding:20px">Browser tidak mendukung penyimpanan: '+e+'</p>');
 </script>
 </body>
 </html>
