@@ -133,7 +133,7 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
     <option>Sosialisasi</option>
     <option>Lainnya</option>
   </select>
-  <div class="muted" style="margin-top:8px">Keterangan hasil diisi saat <b>CLOSING</b>.</div>
+  <div class="muted" style="margin-top:8px">Keterangan hasil diisi setelah foto <b>ACTION</b> (masih di depan nasabah). CLOSING cukup foto.</div>
   <div class="row" style="align-items:center;margin-top:8px;background:#f3f6f4;border-radius:8px;padding:6px 10px"><div style="flex:1;font-size:13px">🛵 Kendaraan: <b id="kendMini">-</b></div><button class="ghost small" style="padding:4px 10px" onclick="bukaKend()">Ganti</button></div>
   <input type="file" id="cam" accept="image/*" capture="environment" style="display:none">
   <div id="pagiInfo" class="muted" style="display:none;font-size:12px;margin:0 0 6px"></div>
@@ -221,8 +221,8 @@ details summary{cursor:pointer;color:#0f6e56;font-size:14px}
   <label>Keterangan HASIL kunjungan (wajib)</label>
   <textarea id="fKet" maxlength="100" placeholder="contoh: janji bayar 15/11 Rp500rb / setor 18 nasabah, 2 rekening baru"></textarea>
   <div class="cnt"><span id="cnt">0</span>/100</div>
-  <button class="orange" style="width:100%" onclick="lanjutClosing()">📷 Ambil foto CLOSING</button>
-  <button class="ghost" style="width:100%;margin-top:6px" onclick="$('mClose').classList.remove('on')">Batal</button>
+  <button class="orange" style="width:100%" id="btnCloseOk" onclick="lanjutClosing()">📷 Ambil foto CLOSING</button>
+  <button class="ghost" style="width:100%;margin-top:6px" id="btnCloseBatal" onclick="$('mClose').classList.remove('on')">Batal</button>
   <div class="status" id="stC"></div>
 </div></div>
 <div id="zoom" onclick="tutupZoom()"><img id="zoomImg" alt=""><button class="ghost" onclick="tutupZoom()">Tutup</button></div>
@@ -415,19 +415,29 @@ async function mulaiFoto(){
   if(JALAN&&!confirm('Kunjungan "'+JALAN.nasabah+'" belum CLOSING.\n\nKalau lanjut, kunjungan itu ditutup otomatis sebagai "Tanpa Closing" dan TIDAK BISA dibuka lagi.\n\nLanjut buka kunjungan baru?'))return;
   MODE={tahap:'open'};$('cam').value='';$('cam').click();
 }
-function fotoTahap(t){if(!JALAN)return;if(t==='closing'){if(!JALAN.action&&confirm('Belum ada foto ACTION untuk '+JALAN.nasabah+'.\n\nOK = ambil foto ACTION dulu\nBatal = lanjut CLOSING tanpa ACTION (tetap dihitung, diberi catatan)')){t='action'}else{bukaClosing(false);return}}if(t==='action'&&JALAN.action){setStatus($('stJ'),'info','Foto ACTION sudah ada.');return}
-  MODE={tahap:t,id:JALAN.id};$('cam').value='';$('cam').click()}
+function fotoTahap(t){if(!JALAN)return;
+  if(t==='closing'&&JALAN.action){if(JALAN.ket){MODE={tahap:'closing',id:JALAN.id,tidak:false,ket:JALAN.ket,jml:JALAN.jml!=null?JALAN.jml:null};$('cam').value='';$('cam').click()}else bukaClosing(false);return}
+  if(t==='closing'){if(!JALAN.action&&confirm('Belum ada foto ACTION untuk '+JALAN.nasabah+'.\n\nOK = ambil foto ACTION dulu\nBatal = lanjut CLOSING tanpa ACTION (tetap dihitung, diberi catatan)')){t='action'}else{bukaClosing(false);return}}let ulang=false;if(t==='action'&&JALAN.action){if(!confirm('Ganti foto ACTION tadi ('+JALAN.action.jam.slice(0,5)+') dengan foto baru?\n(tercatat sebagai foto ulang)'))return;ulang=true}
+  MODE={tahap:t,id:JALAN.id,ulang};$('cam').value='';$('cam').click()}
 let CL=null;
-function bukaClosing(tidak){if(!JALAN)return;CL={id:JALAN.id,tidak:!!tidak};
+function bukaClosing(tidak,mode){if(!JALAN)return;mode=mode||'closing';CL={id:JALAN.id,tidak:!!tidak,mode};
   $('mCloseJudul').textContent=tidak?'📷 CLOSING — nasabah tidak ditemui':'📷 CLOSING';
   $('mCloseSub').innerHTML=esc(JALAN.nasabah)+' • '+esc(JALAN.kegiatan)+' • OPEN '+JALAN.jam.slice(0,5);
   $('boxJml').style.display=!tidak&&JML_KEG.includes(JALAN.kegiatan)?'':'none';$('fJml').value=JALAN.jml!=null?JALAN.jml:'';
-  $('fKet').value='';$('cnt').textContent='0';$('fKet').placeholder=tidak?'contoh: rumah kosong, kata tetangga ke luar kota':'contoh: janji bayar 15/11 Rp500rb / setor 18 nasabah, 2 rekening baru';
+  $('fKet').value=mode!=='closing'||!tidak?(JALAN.ket||''):'';$('cnt').textContent=$('fKet').value.length;
+  $('btnCloseOk').textContent=mode==='closing'?'📷 Ambil foto CLOSING':'💾 Simpan keterangan';$('btnCloseBatal').style.display=mode==='ket'?'none':'';
+  if(mode!=='closing')$('mCloseJudul').textContent=mode==='ket'?'✍ Keterangan HASIL kunjungan':'✍ Ubah keterangan HASIL';
+  $('fKet').placeholder=tidak?'contoh: rumah kosong, kata tetangga ke luar kota':'contoh: janji bayar 15/11 Rp500rb / setor 18 nasabah, 2 rekening baru';
   $('stC').className='status';$('mClose').classList.add('on')}
 function tidakDitemui(){bukaClosing(true)}
 function lanjutClosing(){const k=$('fKet').value.trim();if(k.length<3){setStatus($('stC'),'err','Isi keterangan hasil kunjungan dulu.');return}
   let jml=null;if($('boxJml').style.display!=='none'){jml=parseInt($('fJml').value,10);if(!(jml>=0)){setStatus($('stC'),'err','Isi jumlah nasabah yang dilayani.');return}}
+  if(CL.mode!=='closing'){simpanKet(CL.id,k,jml);return}
   MODE={tahap:'closing',id:CL.id,tidak:CL.tidak,ket:k,jml};$('mClose').classList.remove('on');$('cam').value='';$('cam').click()}
+async function simpanKet(id,k,jml){const v=await dbGet(id);if(!v||v.status!=='buka'){$('mClose').classList.remove('on');return}
+  v.ket=k;if(jml!=null)v.jml=jml;v.ketWaktu=new Date().toISOString();await dbPut(v);await antrekan(v);$('mClose').classList.remove('on');await render();
+  setStatus($('stJ'),'ok','Keterangan hasil tersimpan ✓ Sebelum pergi: tekan <b>CLOSING</b> (cukup foto).')}
+function ubahKet(){bukaClosing(false,'edit')}
 async function batalKunjungan(){if(!JALAN)return;const a=prompt('Alasan membatalkan kunjungan "'+JALAN.nasabah+'":\n(kunjungan batal TIDAK dihitung)');
   if(a===null)return;if(a.trim().length<5){setStatus($('stJ'),'err','Alasan minimal 5 huruf.');return}
   const v=await dbGet(JALAN.id);v.status='batal';v.alasanBatal=a.trim();v.waktuBatal=new Date().toISOString();await dbPut(v);await antrekan(v);await render();setStatus($('st'),'info','Kunjungan dibatalkan (alasan tercatat).')}
@@ -515,20 +525,21 @@ async function prosesFoto(file,m,t0){
     setStatus(st,'info','Mencari alamat terdekat…');
     f.alamat=await cariAlamat(f.lat,f.lon);
     setStatus(st,'info','Membuat cap geotag…');
-    const img=await muatGambar(file);const cv=capFoto(img,{...v,...f,ket:m.tahap==='closing'?(m.ket||''):(v.ket||''),tanggal:tglLokal(now),tahapLabel:m.tahap.toUpperCase()});img.done();
+    const img=await muatGambar(file);const cv=capFoto(img,{...v,...f,ket:m.tahap==='closing'?(m.ket||v.ket||''):(v.ket||''),tanggal:tglLokal(now),tahapLabel:m.tahap.toUpperCase()});img.done();
     f.foto=kecilkan(cv,520,.6);f.fotoBesar=cv.toDataURL('image/jpeg',.8);cv.width=cv.height=1;
     if(m.tahap==='open'){
       if(JALAN&&JALAN.id!==v.id){const o=await dbGet(JALAN.id);if(o&&o.status==='buka'){o.status='tanpa_closing';o.ditutupOtomatis=f.waktu;await dbPut(o);await antrekan(o)}}
       Object.assign(v,f);
       $('fNasabah').value='';$('fRek').value='';$('fKegiatan').value='';
-    }else if(m.tahap==='action'){v.action=f}
-    else{v.closing=f;v.status=m.tidak?'tidak_ditemui':'lengkap';v.jarakClosing=Math.round(jarakM(v.lat,v.lon,f.lat,f.lon));v.ket=m.ket||'';if(m.jml!=null)v.jml=m.jml;if(!m.tidak&&!v.action)v.tanpaAction=true}
+    }else if(m.tahap==='action'){if(v.action){(v.actionUlang=v.actionUlang||[]).push({jamLama:v.action.jam,waktuLama:v.action.waktu,jamBaru:f.jam});}v.action=f}
+    else{v.closing=f;v.status=m.tidak?'tidak_ditemui':'lengkap';v.jarakClosing=Math.round(jarakM(v.lat,v.lon,f.lat,f.lon));v.ket=m.ket||v.ket||'';if(m.jml!=null)v.jml=m.jml;if(!m.tidak&&!v.action)v.tanpaAction=true}
     await dbPut(v);await antrekan(v);
     $('tgl').value=v.tanggal;await render();
-    const pesan={open:'OPEN tersimpan ✓ '+f.jam+'. Saat melayani: foto ACTION. Sebelum pergi: foto CLOSING.',action:'ACTION tersimpan ✓ '+f.jam+'. Jangan lupa CLOSING sebelum pergi.',
+    const pesan={open:'OPEN tersimpan ✓ '+f.jam+'. Saat melayani: foto ACTION. Sebelum pergi: foto CLOSING.',action:(m.ulang?'ACTION diganti ✓ ':'ACTION tersimpan ✓ ')+f.jam+(v.ket?'. Sebelum pergi: CLOSING (cukup foto).':'. Isi keterangan hasil kunjungan.'),
       closing:'Kunjungan selesai ✓ CLOSING '+f.jam+' • durasi '+fDur((now-new Date(v.waktu))/6e4)+(v.jarakClosing>200?'<br><b>Catatan:</b> CLOSING berjarak '+v.jarakClosing+' m dari OPEN.':'')}[m.tahap];
     setStatus(m.tahap==='closing'?$('st'):st,'ok',pesan+(f.alamat?'<br>'+esc(f.alamat):'')+(f.gpsKasar?'<br><span class="muted">● Lokasi perkiraan ±'+Math.round(f.akurasi)+' m (GPS satelit tidak terkunci)</span>':''));
     if(m.tahap==='closing')$('stJ').className='status';
+    if(m.tahap==='action'&&!v.ket){await cekJalan();bukaClosing(false,'ket')}
   }catch(err){
     const msg=String(err&&(err.name+' '+err.message)||err);
     if(/quota|memory|memori|allocation|out of/i.test(msg))
@@ -555,7 +566,8 @@ async function cekJalan(){
   if(!JALAN)return;const mnt=(Date.now()-new Date(JALAN.waktu))/6e4;
   $('pitaTeks').innerHTML='⏳ <b>'+esc(JALAN.nasabah)+'</b> belum CLOSING — '+fDur(mnt);
   $('jalanIsi').innerHTML=`<b>${esc(JALAN.nasabah)}</b> <span class="pill">${esc(JALAN.kegiatan)}</span><br><span class="muted">OPEN ${JALAN.jam.slice(0,5)} • berjalan ${fDur(mnt)}</span>${tigaFoto(JALAN)}`;
-  $('btnAction').disabled=!!JALAN.action;$('btnAction').textContent=JALAN.action?'✓ ACTION '+JALAN.action.jam.slice(0,5):'📷 ACTION';
+  $('btnAction').disabled=false;$('btnAction').textContent=JALAN.action?'📷 ACTION ulang (✓ '+JALAN.action.jam.slice(0,5)+')':'📷 ACTION';
+  if(JALAN.action)$('jalanIsi').insertAdjacentHTML('beforeend',`<div style="margin-top:6px;font-size:13px">✍ <b>Hasil:</b> ${JALAN.ket?esc(JALAN.ket):'<span style="color:#a32d2d">belum diisi</span>'} <button class="ghost small" style="padding:3px 8px" onclick="${JALAN.ket?'ubahKet()':'bukaClosing(false,\'ket\')'}">${JALAN.ket?'✎ ubah':'isi'}</button></div>`);
 }
 setInterval(()=>{if(JALAN)cekJalan()},30000);
 let sudahIngat=false;
@@ -572,7 +584,7 @@ async function render(){cekWA();
   L.innerHTML=rows.map((v,i)=>{const sl=(v.status==='lengkap'&&v.tanpaAction?STL.lengkapA:STL[v.status])||['','st-i'];const du=durasi(v);
     return `<div class="visit" style="display:block">${hapusMode?(v.terkirim?`<input type="checkbox" class="chk" style="float:right;margin-top:0" data-id="${v.id}" onchange="hitungSel()">`:`<span class="chk" title="belum dikirim" style="font-size:20px;float:right;margin-top:0">⛔</span>`):''}
     <div class="t"><b>${i+1}. ${esc(v.nasabah)}</b>${v.rek?' <span class="muted">('+esc(v.rek)+')</span>':''} <span class="pill ${sl[1]}">${sl[0]}</span><br>
-    <span class="pill">${esc(v.kegiatan)}</span>${v.jml!=null?' <span class="pill st-i">'+v.jml+' nasabah</span>':''} <span class="muted">${v.jam.slice(0,5)}${v.closing?'–'+v.closing.jam.slice(0,5):''}${du!=null?' • '+fDur(du):''}</span><br>${v.ket?esc(v.ket):(v.status==='buka'?'<span class="muted">hasil diisi saat CLOSING</span>':'<span class="muted">(tanpa keterangan hasil)</span>')}
+    <span class="pill">${esc(v.kegiatan)}</span>${v.jml!=null?' <span class="pill st-i">'+v.jml+' nasabah</span>':''} <span class="muted">${v.jam.slice(0,5)}${v.closing?'–'+v.closing.jam.slice(0,5):''}${du!=null?' • '+fDur(du):''}</span><br>${v.ket?esc(v.ket):(v.status==='buka'?'<span class="muted">hasil diisi setelah ACTION</span>':'<span class="muted">(tanpa keterangan hasil)</span>')}
     ${v.alasanBatal?'<br><span class="muted">Alasan batal: '+esc(v.alasanBatal)+'</span>':''}
     ${tigaFoto(v)}
     <span class="muted">${v.alamat?esc(v.alamat):'<span class="pill warn">alamat belum terbaca</span>'} • ±${Math.round(v.akurasi)} m${v.jarakClosing>200?' • <b>Closing '+v.jarakClosing+' m dari Open</b>':''}</span>
@@ -688,7 +700,7 @@ async function tarikServer(tampilkan){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tarikServer(false)});
 
 /* ---------- cek versi: saat dibuka & saat tanggal berganti ---------- */
-const VERSI='2026.12.22';let TGL_CEK=null;
+const VERSI='2026.12.28';let TGL_CEK=null;
 function perbarui(){location.replace(location.pathname+'?v='+Date.now()+location.hash)}
 async function cekVersi(paksa){const t=tglLokal(new Date());if(!paksa&&TGL_CEK===t)return;
   try{const r=await fetch('versi.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();TGL_CEK=t;
